@@ -1,7 +1,7 @@
 import { getApiProvider, registerApiProvider, unregisterApiProviders } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadToolkitConfig, resolveToolkitConfig } from "../config";
-import { closeResponsesWebSocketSessions, createResponsesWebSocketProvider } from "./transport";
+import { closeResponsesWebSocketSessions, createResponsesWebSocketProvider, setToolWork } from "./transport";
 import { createFallbackNotifier, observeContinuation } from "./notifications";
 import { clearSendStats, formatSendStats } from "./stats";
 import { clearWireDiagnostics, formatWireDiagnostics } from "./wire-diagnostics";
@@ -67,8 +67,22 @@ export default function responsesWebSocketExtension(pi: ExtensionAPI): void {
 	let dispose: (() => void) | undefined;
 	let sessionId: string | undefined;
 	const owner = Symbol("websocket-session-owner");
+	const tools = new Set<string>();
+	function clearTools() {
+		if (sessionId && tools.size) setToolWork(sessionId, owner, false);
+		tools.clear();
+	}
+	pi.on("tool_execution_start", (event) => {
+		tools.add(event.toolCallId);
+		if (sessionId && tools.size === 1) setToolWork(sessionId, owner, true);
+	});
+	pi.on("tool_execution_end", (event) => {
+		if (tools.delete(event.toolCallId) && !tools.size && sessionId) setToolWork(sessionId, owner, false);
+	});
+	pi.on("agent_end", clearTools);
 	const owners = registryState().owners ??= new Map<string, Set<symbol>>();
 	function releaseSession(): void {
+		clearTools();
 		dispose?.();
 		dispose = undefined;
 		if (!sessionId) return;
