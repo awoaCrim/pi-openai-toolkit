@@ -29,9 +29,11 @@ jobs:
 
       - name: Verify release tag matches package.json version
         if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          tag="${{ github.event.release.tag_name }}"
+          tag="${RELEASE_TAG}"
           tag_version="${tag#v}"
           pkg_version="$(node -p "require('./package.json').version")"
           echo "release tag version: ${tag_version}"
