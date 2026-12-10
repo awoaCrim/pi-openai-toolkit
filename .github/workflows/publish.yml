@@ -24,8 +24,16 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22.19.0'
+          # Node 24 LTS (Krypton)。npm@latest（12.x）的 engines 要求
+          # ^22.22.2 || ^24.15.0 || >=26，低于 24.15 或 22.22.2 装不上；
+          # 用浮动 '24' 会取当前最新 24.x（写作时 24.24.0），恒满足该约束。
+          node-version: '24'
           cache: npm
+
+      - name: Print toolchain versions
+        run: |
+          node -v
+          npm -v
 
       - name: Verify release tag matches package.json version
         if: github.event_name == 'release'
@@ -55,6 +63,7 @@ jobs:
       - name: Upgrade npm for Trusted Publishing
         run: |
           npm install -g npm@latest
+          node -v
           npm --version
 
       - name: Publish
