@@ -49,7 +49,7 @@ const isObject = (x: unknown): x is ObjectValue => x !== null && typeof x === "o
 const count = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
 function tier(value: unknown): string | undefined {
 	return typeof value !== "string" ? undefined :
-		["auto", "default", "priority", "flex", "scale", "fast"].includes(value) ? value : "other";
+		["auto", "default", "priority", "ultrafast", "flex", "scale", "fast"].includes(value) ? value : "other";
 }
 function canonical(x: unknown): unknown {
 	if (Array.isArray(x)) return x.map(canonical);

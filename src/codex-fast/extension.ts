@@ -21,7 +21,8 @@ export function registerCodexFastExtension(
 	resolveModel: typeof resolveEffectiveModel = resolveEffectiveModel,
 ): void {
 	let currentSessionId: string | undefined;
-	let enabled = false;
+	let enabled: boolean | "ultrafast" = false;
+	const label = () => enabled === "ultrafast" ? "Super Fast ON" : "Fast " + (enabled ? "ON" : "OFF");
 	let statusEpoch = 0;
 
 	function restore(ctx: ExtensionContext): void {
@@ -59,7 +60,7 @@ export function registerCodexFastExtension(
 		const id = currentSessionId;
 		const eligible = id && await eligibleModel(ctx, model);
 		if (epoch !== statusEpoch || sessionId(ctx) !== id) return;
-		if (ctx.hasUI) ctx.ui.setStatus(CODEX_FAST_STATUS_KEY, eligible ? "Fast " + (enabled ? "ON" : "OFF") : undefined);
+		if (ctx.hasUI) ctx.ui.setStatus(CODEX_FAST_STATUS_KEY, eligible ? label() : undefined);
 	}
 
 	pi.on("session_start", async (_event, ctx) => { restore(ctx); await refreshStatus(ctx); });
@@ -69,14 +70,14 @@ export function registerCodexFastExtension(
 		statusEpoch++;
 		if (ctx.hasUI) ctx.ui.setStatus(CODEX_FAST_STATUS_KEY, undefined);
 	});
-	pi.registerCommand("fast", {
-		description: "Toggle Codex Fast for this session (default OFF; may increase usage/cost).",
+	for (const command of ["fast", "superfast"] as const) pi.registerCommand(command, {
+		description: `Toggle Codex ${command} for this session (may increase usage/cost).`,
 		handler: async (args, ctx) => {
 			if (!ctx.hasUI || (ctx.mode !== undefined && ctx.mode !== "tui" && ctx.mode !== "rpc")) {
 				notify(ctx, "/fast requires an interactive UI (terminal or RPC).", "warning");
 				return;
 			}
-			if (args.trim()) { notify(ctx, "Usage: /fast (toggle ON/OFF)", "warning"); return; }
+			if (args.trim()) { notify(ctx, `Usage: /${command} (toggle ON/OFF)`, "warning"); return; }
 			synchronize(ctx);
 			const id = currentSessionId;
 			const selected = ctx.model;
@@ -86,8 +87,9 @@ export function registerCodexFastExtension(
 				return;
 			}
 			if (!model) { notify(ctx, "Fast unavailable on this model/route.", "warning"); return; }
-			const next = !enabled;
-			const data: CodexFastState = { version: 1, sessionId: id, enabled: next };
+			const target = command === "superfast" ? "ultrafast" : true;
+			const next = enabled === target ? false : target;
+			const data: CodexFastState = { version: 1, sessionId: id, enabled: !!next, ...(next === "ultrafast" ? {tier: next} : {}) };
 			try {
 				pi.appendEntry(CODEX_FAST_ENTRY_TYPE, data);
 			} catch {
@@ -96,7 +98,8 @@ export function registerCodexFastExtension(
 			}
 			enabled = next;
 			statusEpoch++;
-			ctx.ui.setStatus(CODEX_FAST_STATUS_KEY, "Fast " + (next ? "ON" : "OFF"));
+			ctx.ui.setStatus(CODEX_FAST_STATUS_KEY, label());
+			if (next === "ultrafast") { notify(ctx, "Super Fast ON: requesting ultrafast. Backend acceptance and cost are not verified."); return; }
 			notify(ctx, next
 				? "Fast ON for this session's next Codex requests; may increase usage/cost. Backend acceptance is not verified."
 				: "Fast OFF for this session's next Codex requests (Standard). No configuration file changed.");

@@ -47,10 +47,23 @@ function harness(options: { sm?: SessionManager; model?: ExtensionContext["model
 }
 
 describe("Codex Fast extension", () => {
+	test("superfast survives restore, switches to fast, and toggles back to standard", async () => {
+		const h = harness();
+		const toggleSuper = () => h.commands.get("superfast")!.handler("", h.ctx as never);
+		await toggleSuper();
+		await h.fire("session_start");
+		expect(h.statuses.get(CODEX_FAST_STATUS_KEY)).toBe("Super Fast ON");
+		expect(await h.wire()).toMatchObject({ service_tier: "ultrafast", reasoning: { effort: "max" } });
+		await h.toggle();
+		expect(await h.wire()).toMatchObject({ service_tier: "priority" });
+		await toggleSuper();
+		await toggleSuper();
+		expect(await h.wire()).toMatchObject({ service_tier: "default" });
+	});
 	for (const mode of ["tui", "rpc"] as const) {
 		test("default OFF and one command toggles ON/OFF without tools, flags or configuration: " + mode, async () => {
 			const h = harness({ mode });
-			expect([...h.commands.keys()]).toEqual(["fast"]);
+			expect([...h.commands.keys()]).toEqual(["fast", "superfast"]);
 			expect(h.handlers.has("before_provider_headers")).toBe(false);
 			await h.fire("session_start");
 			expect(h.statuses.get(CODEX_FAST_STATUS_KEY)).toBe("Fast OFF");
