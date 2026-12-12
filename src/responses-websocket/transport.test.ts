@@ -14,6 +14,7 @@ import { isRetryableAssistantError, retryAssistantCall, type FetchFunction, type
 import {
 	buildResponsesWebSocketUrl,
 	closeResponsesWebSocketSessions,
+	setToolWork,
 	createResponsesWebSocketFetch,
 	createResponsesWebSocketProvider,
 	shouldUseResponsesWebSocket,
@@ -1053,6 +1054,21 @@ describe("Responses WebSocket transport", () => {
 			// drain
 		}
 		expect(instances[0]!.headers?.authorization).toBe("Bearer header-key");
+	});
+
+	test("active tool work holds the connection until the age limit, then restores idle expiry", async () => {
+		installFakeWebSocket();
+		const provider = createResponsesWebSocketProvider(originalResponsesProvider(), true);
+		const id = randomUUID(), owner = Symbol();
+		for await (const _ of provider.stream(model(), context(), { transport: "auto", apiKey: "test", sessionId: id })) { /* drain */ }
+		const entries = Reflect.get(globalThis, Symbol.for("pi-openai-toolkit.responses-websocket.sockets"));
+		const entry = [...entries.values()].find(e => e.sessionId === id);
+		expect(entry.idleTimer._idleTimeout).toBe(300000);
+		try {
+			setToolWork(id, owner, true);
+			expect(entry.idleTimer._idleTimeout).toBeGreaterThan(3000000);
+		} finally { setToolWork(id, owner, false); }
+		expect(entry.idleTimer._idleTimeout).toBe(300000);
 	});
 
 	test("reuses the session socket and sends only the post-response input delta", async () => {

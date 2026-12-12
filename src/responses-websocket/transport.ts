@@ -66,6 +66,16 @@ type AcquiredSocket = {
 const SOCKETS_KEY = Symbol.for("pi-openai-toolkit.responses-websocket.sockets");
 const shared = globalThis as typeof globalThis & { [key: symbol]: Map<string, CachedSocketEntry> | undefined };
 const cachedSockets = shared[SOCKETS_KEY] ??= new Map<string, CachedSocketEntry>();
+const workKey = Symbol.for("pi-openai-toolkit.responses-websocket.active-tools");
+const toolWork = ((globalThis as typeof globalThis & { [workKey]?: Map<string, Set<symbol>> })[workKey] ??= new Map());
+export function setToolWork(id: string, owner: symbol, active: boolean): void {
+	const owners = toolWork.get(id) ?? new Set<symbol>();
+	if (active) { owners.add(owner); toolWork.set(id, owners); }
+	else { owners.delete(owner); if (!owners.size) toolWork.delete(id); }
+	for (const entry of cachedSockets.values()) {
+		if (entry.sessionId === id && !entry.busy) scheduleCachedSocketExpiry(entry);
+	}
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return !!value && typeof value === "object" && !Array.isArray(value);
@@ -354,13 +364,13 @@ function removeCachedSocket(entry: CachedSocketEntry, reason: string): void {
 function scheduleCachedSocketExpiry(entry: CachedSocketEntry): void {
 	if (entry.idleTimer) clearTimeout(entry.idleTimer);
 	const remainingAge = CACHE_MAX_AGE_MS - (Date.now() - entry.createdAt);
-	const delay = Math.min(CACHE_IDLE_TTL_MS, remainingAge);
+	const delay = toolWork.has(entry.sessionId) ? remainingAge : Math.min(CACHE_IDLE_TTL_MS, remainingAge);
 	if (delay <= 0) {
 		removeCachedSocket(entry, "connection_age_limit");
 		return;
 	}
 	entry.idleTimer = setTimeout(() => {
-		if (!entry.busy) removeCachedSocket(entry, "idle_timeout");
+		if (!entry.busy) removeCachedSocket(entry, delay === remainingAge ? "connection_age_limit" : "idle_timeout");
 	}, delay);
 	(entry.idleTimer as unknown as { unref?: () => void }).unref?.();
 }
