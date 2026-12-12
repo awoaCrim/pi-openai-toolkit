@@ -95,6 +95,12 @@ Deferred-tool carryover uses valid cache-stack activation metadata without takin
 
 ---
 
+#### WebSocket expiry during tool execution
+
+[The WebSocket extension](../src/responses-websocket/extension.ts) tracks active tool call IDs. The first start marks its owner active for the session; the last matching end clears that owner. Agent end and shutdown clear outstanding calls. The transport tracks owners separately so one extension instance cannot clear another's activity.
+
+While any owner is active, idle sockets in that session are scheduled to expire only at their original connection age limit. When the last owner clears, the transport schedules the earlier of a fresh five-minute idle timeout and the remaining connection lifetime. This changes eviction timing only; continuation still requires a matching prefix.
+
 ### Artifacts and debugging
 
 Debug diagnostics write lifecycle/compaction artifacts under diagnostics.artifactRoot, defaulting to ~/.pi/agent/artifacts/pi-openai-toolkit/compaction. Request capture and compact-response capture are independently opt-in; neither is a reason to log ordinary conversation responses. Keep them off unless diagnosing a specific operation.
