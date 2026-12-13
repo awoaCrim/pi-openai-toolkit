@@ -226,6 +226,23 @@ Returned search calls and citations are stored as branch-scoped extension record
 
 ---
 
+### Codex Fast default
+
+```json
+{
+  "schemaVersion": 2,
+  "defaults": {
+    "codexFast": { "defaultEnabled": true }
+  }
+}
+```
+
+`defaultEnabled` is global and defaults to `false`. Set it to `true` to request Priority (`service_tier: "priority"`) on eligible routes when the current session branch has no saved Fast preference. This may increase usage or cost and does not enable Super Fast. Ineligible routes are unchanged.
+
+An explicit `/fast` or `/superfast` choice (including OFF) takes precedence and survives reload/resume for that branch. New or forked sessions use the configured default rather than inheriting a source session’s preference. Reload Pi after editing the setting.
+
+---
+
 ### Images
 
 Image settings are global-only under `defaults.imageGeneration`. `enabled` defaults to `false`. `defaultModel` defaults to `"grok-imagine-image-2.0"`; `allowedModels` defaults to `["grok-imagine-image-2.0"]`.

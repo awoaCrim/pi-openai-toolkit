@@ -5,7 +5,7 @@ import {
 	type RemoteV2ContextSource,
 } from "../types";
 
-export type ConfigFeature = "context" | "webSearch" | "imageGeneration" | "compatibility" | "responsesWebSocket" | "diagnostics";
+export type ConfigFeature = "context" | "webSearch" | "imageGeneration" | "compatibility" | "responsesWebSocket" | "codexFast" | "diagnostics";
 export const IMAGE_GENERATION_APIS = ["images", "responses"] as const;
 export type ImageGenerationApi = (typeof IMAGE_GENERATION_APIS)[number];
 export type SearchRoute = "unmanaged" | "local" | "hosted" | "standalone-alpha";
@@ -33,6 +33,7 @@ export type EffectiveToolkitPolicy = {
 	webSearch: { route: SearchRoute };
 	imageGeneration: { api: ImageGenerationApi; enabled: boolean; defaultModel: string; allowedModels: string[] };
 	responsesWebSocket: { enabled: boolean };
+	codexFast: { defaultEnabled: boolean };
 	compatibility: { transport: "standard" | "codex-gateway" };
 	diagnostics: DiagnosticsConfig;
 };
@@ -80,7 +81,7 @@ export type ConfigDocumentSnapshot = {
 	issues: ConfigIssue[];
 };
 export const CONFIG_FEATURES: readonly ConfigFeature[] = [
-	"context", "webSearch", "imageGeneration", "compatibility", "responsesWebSocket", "diagnostics",
+	"context", "webSearch", "imageGeneration", "compatibility", "responsesWebSocket", "codexFast", "diagnostics",
 ];
 
 /** Independent per-operation defaults, preserving the existing shipped policy. */
@@ -105,6 +106,7 @@ export function createPolicyDefaults(): EffectiveToolkitPolicy {
 			allowedModels: [DEFAULT_IMAGE_GENERATION_MODEL],
 		},
 		responsesWebSocket: { enabled: false },
+		codexFast: { defaultEnabled: false },
 		compatibility: { transport: "standard" },
 		diagnostics: {
 			level: "info",

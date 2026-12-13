@@ -169,6 +169,17 @@
         }
       }
     },
+    "codexFast": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultEnabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Request Priority on eligible routes when the current session branch has no saved Fast preference."
+        }
+      }
+    },
     "responsesWebSocket": {
       "type": "object",
       "additionalProperties": false,
@@ -207,6 +218,9 @@
         },
         "imageGeneration": {
           "$ref": "#/$defs/imageGeneration"
+        },
+        "codexFast": {
+          "$ref": "#/$defs/codexFast"
         },
         "responsesWebSocket": {
           "$ref": "#/$defs/responsesWebSocket"

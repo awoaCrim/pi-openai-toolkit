@@ -236,7 +236,7 @@ function fromLegacy(loaded: LoadedToolkitConfig, model: WebSearchModel | undefin
 	const origins: Record<string, ConfigOrigin> = Object.create(null);
 	const raw = loaded.document?.raw;
 	for (const leaf of leafPaths(policy)) {
-		if (leaf === "imageGeneration.api") {
+		if (leaf === "imageGeneration.api" || leaf === "codexFast.defaultEnabled") {
 			origins[leaf] = { kind: "builtin" };
 			continue;
 		}
