@@ -812,6 +812,74 @@ describe("standalone-alpha Web Search route", () => {
 });
 
 
+describe("inactive provider API", () => {
+	for (const route of ["hosted", "standalone-alpha", "local"] as const) {
+		test(`${route} route is left unmanaged instead of aborting the request`, () => {
+			const h = createStandaloneHarness({ activeTools: ["read", "web_search"], webSearch: { defaultRoute: route } });
+			h.ctx.model = { provider: "other", api: "openai-completions", id: "chat" };
+			h.handlers.get("session_start")!({}, h.ctx);
+			const payload = createRouteCyclePayload();
+			const snapshot = structuredClone(payload);
+
+			expect(h.handlers.get("before_agent_start")!({ systemPrompt: "Base prompt" }, h.ctx)).toBeUndefined();
+			expect(h.handlers.get("before_provider_request")!({ payload }, h.ctx)).toBeUndefined();
+			expect(payload).toEqual(snapshot);
+			expect(h.getAborted()).toBe(0);
+			expect(h.getActiveTools()).toEqual(["read", "web_search"]);
+			for (const toolName of ["web_run", "web_search"]) {
+				expect(h.handlers.get("tool_call")!({ toolName }, h.ctx)).toBeUndefined();
+			}
+			expect(h.searchCalls).toHaveLength(0);
+		});
+	}
+
+	test("an exact route and an invalid configuration are ignored", async () => {
+		const h = createStandaloneHarness({ webSearch: { defaultRoute: "local", routes: { "other/chat": "hosted" } } });
+		h.ctx.model = { provider: "other", api: "openai-completions", id: "chat" };
+		h.handlers.get("session_start")!({}, h.ctx);
+		expect(h.handlers.get("before_provider_request")!({ payload: { model: "chat", input: [], tools: [] } }, h.ctx)).toBeUndefined();
+		expect(h.getAborted()).toBe(0);
+
+		const invalid = createStandaloneHarness({
+			activeTools: ["read", "web_search"],
+			loadConfig: () => v2Fixture({ defaults: { webSearch: { route: "typo" } } }),
+		});
+		invalid.ctx.model = { provider: "other", api: "openai-completions", id: "chat" };
+		invalid.handlers.get("session_start")!({}, invalid.ctx);
+		expect(invalid.handlers.get("before_provider_request")!({ payload: { model: "chat", input: [], tools: [] } }, invalid.ctx)).toBeUndefined();
+		expect(invalid.getAborted()).toBe(0);
+		expect(invalid.handlers.get("tool_call")!({ toolName: "web_search" }, invalid.ctx)).toBeUndefined();
+		await expect(invalid.registered[0].execute("id", { search_query: [{ q: "x" }] }, undefined, undefined, invalid.ctx))
+			.rejects.toThrow(/inactive/);
+		expect(invalid.searchCalls).toHaveLength(0);
+	});
+
+	test("the v2 global hosted default is inactive on a non-Responses provider", () => {
+		const h = createStandaloneHarness({
+			activeTools: ["read", "web_search"],
+			loadConfig: () => v2Fixture({ defaults: { webSearch: { route: "hosted" } } }),
+		});
+		h.ctx.model = { provider: "opencode-go", api: "openai-completions", id: "minimax-m4" };
+		h.handlers.get("session_start")!({}, h.ctx);
+		const payload = { model: "minimax-m4", input: [], tools: [{ type: "function", name: "web_search" }] };
+
+		expect(h.handlers.get("before_provider_request")!({ payload }, h.ctx)).toBeUndefined();
+		expect(h.getAborted()).toBe(0);
+		expect(h.getActiveTools()).toEqual(["read", "web_search"]);
+	});
+
+	test("a Responses model keeps the route and a missing model is inactive", () => {
+		const h = createStandaloneHarness({ webSearch: { defaultRoute: "hosted" } });
+		h.handlers.get("session_start")!({}, h.ctx);
+		const payload = { model: "gpt-6-astra", input: [], tools: [] };
+		expect(h.handlers.get("before_provider_request")!({ payload }, h.ctx)).toMatchObject({ tools: [{ type: "web_search" }] });
+
+		h.ctx.model = undefined;
+		expect(h.handlers.get("before_provider_request")!({ payload }, h.ctx)).toBeUndefined();
+		expect(h.getAborted()).toBe(0);
+	});
+});
+
 test("invalid selected v2 search cannot leak local/standalone tools or dispatch a request", async () => {
 	let raw: Record<string, unknown> = { models: { "gateway/gpt-6-astra": { webSearch: { route: "standalone-alpha" } } } };
 	let reads = 0;

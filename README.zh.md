@@ -17,6 +17,8 @@ pi install npm:pi-openai-toolkit
 
 在 Pi 中配置好模型和凭据后，照常启动。没有 Toolkit 配置文件时，符合条件的模型默认使用远程压缩；搜索由 Pi 和其他扩展管理，生图默认关闭。
 
+**Provider 范围。** Toolkit 只对 Responses API 模型（`openai-responses`、`openai-codex-responses`、`azure-openai-responses`）生效。使用其他 provider API 时，它等同于未安装：不提供工具、不改写 payload、不注入提示、不因配置中止请求，也不发通知。唯一的例外是压缩：仍走 Pi 原生方法，并遵循已配置的 `context.nativeFallback` 模型。
+
 Toolkit 只读取一个全局配置文件，即使扩展安装在项目内也一样：
 
 ```text
@@ -61,9 +63,9 @@ Toolkit 只读取一个全局配置文件，即使扩展安装在项目内也一
 
 在支持的后端上，`/superfast` 请求 `ultrafast` 档位。再输入一次切回标准档，输入 `/fast` 则切到优先档。`Super Fast ON` 表示请求的档位；实际是否加速、如何计费取决于后端。
 
-Fast 默认关闭。在 Pi 终端或 pi-web 等支持 UI 的 RPC 客户端中输入 `/fast` 开启，再输入一次关闭。切换结果通过通知确认。适用的路由显示 `Fast ON` 或 `Fast OFF`；不适用时隐藏状态项，并保留会话偏好。显示位置由客户端决定。print/JSON 和无 UI 模式不能切换 Fast。无需添加 Fast 配置。
+Fast 默认关闭。在 Pi 终端或 pi-web 等支持 UI 的 RPC 客户端中输入 `/fast` 开启，再输入一次关闭。切换结果通过通知确认。适用的路由显示 `Fast ON` 或 `Fast OFF`；不适用时隐藏状态项，并保留会话偏好。显示位置由客户端决定。print/JSON 和无 UI 模式不能切换 Fast。无需添加配置；如果希望符合条件的会话默认请求 Fast（Priority），可在 [Toolkit v2 配置](docs/configuration.md#codex-fast-default)中将 `defaults.codexFast.defaultEnabled` 设为 `true`。
 
-支持原生 Codex，以及兼容 Responses 网关中可识别的 GPT/Codex 模型。开关只保存在当前会话：reload 和续聊保留状态，新建或 fork 的会话默认关闭。开启时请求 Fast，关闭时请求标准档，会覆盖符合条件的对话请求中原有的服务档位，但不改变 reasoning effort 或配置文件。
+支持原生 Codex，以及兼容 Responses 网关中可识别的 GPT/Codex 模型。手动开关只保存在当前会话：reload 和续聊保留状态，新建或 fork 的会话使用配置默认值。开启时请求 Fast，关闭时请求标准档，会覆盖符合条件的对话请求中原有的服务档位，但不改变 reasoning effort 或配置文件。
 
 Fast 可能增加额度消耗或费用。状态栏表示请求模式，不代表后端已确认加速；网关可能拒绝、忽略或降级请求。无法识别的网关模型别名需要已有的 Codex 网关路由标识。适用范围和生命周期见 [Fast 规则](docs/internals.md#codex-fast-session-control)。
 
@@ -94,6 +96,7 @@ OpenAI/Codex Responses 的服务端搜索调用和引用会作为分支内的扩
   "defaults": {
     "imageGeneration": {
       "enabled": true,
+      "api": "images",
       "defaultModel": "image-model-id",
       "allowedModels": ["image-model-id"]
     }
@@ -101,9 +104,9 @@ OpenAI/Codex Responses 的服务端搜索调用和引用会作为分支内的扩
 }
 ```
 
-启用后，符合条件的会话提供 `openai_generate_image`，支持生成、参考图编辑和批量生成。当前会话模型负责路由和认证，图片模型通过独立 Images API 调用，不会替换对话模型。默认图片模型为 `grok-imagine-image-2.0`，不代表你的后端一定支持它；`defaultModel` 必须包含在 `allowedModels` 中。
+启用后，符合条件的会话提供 `openai_generate_image`，支持生成、参考图编辑和批量生成。当前会话模型负责路由和认证，工具使用所选图片模型，不会替换对话模型。默认图片模型为 `grok-imagine-image-2.0`，不代表你的后端一定支持它；`defaultModel` 必须包含在 `allowedModels` 中。
 
-目前要求 `openai-responses` 或 `openai-codex-responses` 路由，以及可用的 Images API。返回结果须为 base64 编码的 PNG、JPEG 或 WebP。`batchSize` 为 1–10，每张图是一次独立请求，可能单独计费；部分失败会保留已保存的图片。编辑会向提供商发送参考图，请确认这些图片可以上传。详见[生图配置](docs/configuration.md#images)。
+`api: "images"`（默认）使用独立 Images API，`api: "responses"` 使用 Responses 内置 `image_generation` 工具。两者均要求 `openai-responses` 或 `openai-codex-responses` 路由，并且后端支持所选 API 和模型。返回结果须为 base64 编码的 PNG、JPEG 或 WebP。`batchSize` 为 1–10，每张图是一次独立请求，可能单独计费；部分失败会保留已保存的图片。编辑会向提供商发送参考图，请确认这些图片可以上传。详见[生图配置](docs/configuration.md#images)。
 
 ### Responses WebSocket 传输
 

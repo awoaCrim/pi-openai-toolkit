@@ -259,12 +259,15 @@ describe("image generation service", () => {
 		})).rejects.toThrow("cancelled");
 	});
 
-	test("keeps the v2 explicit image default stable across an awaited runtime resolution", async () => {
-		const raw = { defaults: { imageGeneration: { enabled: true, defaultModel: "second", allowedModels: ["first", "second"] } } };
+	test("uses the configured API and keeps the v2 image default stable across runtime resolution", async () => {
+		const raw = { defaults: { imageGeneration: { enabled: true, api: "responses", defaultModel: "second", allowedModels: ["first", "second"] } } };
 		let reads = 0;
 		const deps = baseDeps({
 			loadConfig: () => { reads += 1; return v2Fixture(raw); },
-			requestImage: async ({ body }) => ({ ok: true, status: 200, image: { bytes: validPng(), mimeType: "image/png", imageCallId: body.model, width: 1, height: 1 } }),
+			requestImage: async ({ api, body }) => {
+				expect(api).toBe("responses");
+				return { ok: true, status: 200, image: { bytes: validPng(), mimeType: "image/png", imageCallId: body.model, width: 1, height: 1 } };
+			},
 		});
 		const originalResolve = deps.resolveRuntime;
 		deps.resolveRuntime = async (...args) => {

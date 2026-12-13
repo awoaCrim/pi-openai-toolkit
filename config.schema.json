@@ -146,6 +146,11 @@
         "enabled": {
           "type": "boolean"
         },
+        "api": {
+          "enum": ["images", "responses"],
+          "default": "images",
+          "description": "Use the standalone Images API or the Responses API image_generation tool."
+        },
         "defaultModel": {
           "type": "string",
           "minLength": 1,
@@ -161,6 +166,17 @@
             "maxLength": 256,
             "pattern": "\\S"
           }
+        }
+      }
+    },
+    "codexFast": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultEnabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Request Priority on eligible routes when the current session branch has no saved Fast preference."
         }
       }
     },
@@ -202,6 +218,9 @@
         },
         "imageGeneration": {
           "$ref": "#/$defs/imageGeneration"
+        },
+        "codexFast": {
+          "$ref": "#/$defs/codexFast"
         },
         "responsesWebSocket": {
           "$ref": "#/$defs/responsesWebSocket"

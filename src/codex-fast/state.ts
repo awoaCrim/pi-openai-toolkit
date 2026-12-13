@@ -12,7 +12,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Session metadata, not model input. Foreign fork/copy entries never apply. */
-export function readCodexFastState(entries: readonly unknown[], sessionId: string | undefined): boolean | "ultrafast" {
+export function readCodexFastState(
+	entries: readonly unknown[],
+	sessionId: string | undefined,
+	whenUnset: () => boolean = () => false,
+): boolean | "ultrafast" {
 	if (!sessionId) return false;
 	for (let index = entries.length - 1; index >= 0; index--) {
 		const entry = entries[index];
@@ -22,5 +26,5 @@ export function readCodexFastState(entries: readonly unknown[], sessionId: strin
 		if (!isRecord(data) || data.version !== 1 || typeof data.sessionId !== "string" || typeof data.enabled !== "boolean") return false;
 		if (data.sessionId === sessionId) return data.enabled && data.tier === "ultrafast" ? "ultrafast" : data.enabled;
 	}
-	return false;
+	return whenUnset();
 }

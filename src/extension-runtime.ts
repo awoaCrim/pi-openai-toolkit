@@ -11,6 +11,7 @@ import type {
 import { assertConfigValid, loadToolkitConfig, resolveToolkitConfig, type ResolvedToolkitConfig } from "./config";
 import { notifyConfigIssues } from "./config/notifications";
 import { registerToolkitConfigCommand } from "./config-command";
+import { isToolkitActiveForModel } from "./toolkit-activity";
 import { writeDebugArtifact, writeReplayFailureArtifact } from "./debug";
 import {
 	COMPACTION_CHECKPOINT_PROVENANCE_UNAVAILABLE,
@@ -1024,6 +1025,7 @@ export default function registerCompactionExtension(
 	};
 	pi.on("session_start", (_event, ctx) => {
 		invalidateCompaction();
+		if (!isToolkitActiveForModel(ctx.model)) return;
 		if (refuseRetiredSession(ctx)) return;
 		const resolved = contextOperation(loadConfig, ctx);
 		const config = resolved.config.compaction;
@@ -1039,10 +1041,14 @@ export default function registerCompactionExtension(
 	});
 	pi.on("session_tree", (_event, ctx) => {
 		invalidateCompaction();
+		if (!isToolkitActiveForModel(ctx.model)) return;
 		refuseRetiredSession(ctx);
 	});
-	pi.on("context_with_system", (event, ctx) => handleContext(event, ctx, loadConfig));
-	pi.on("before_provider_request", (event, ctx) => handleBeforeProviderRequest(event, ctx, loadConfig));
+	// Request-path hooks belong to Responses payloads. An inactive provider API is left untouched.
+	pi.on("context_with_system", (event, ctx) =>
+		isToolkitActiveForModel(ctx.model) ? handleContext(event, ctx, loadConfig) : undefined);
+	pi.on("before_provider_request", (event, ctx) =>
+		isToolkitActiveForModel(ctx.model) ? handleBeforeProviderRequest(event, ctx, loadConfig) : undefined);
 	pi.on("session_before_compact", async (event, ctx) => {
 		invalidateCompaction();
 		if (refuseRetiredSession(ctx)) return { cancel: true };
@@ -1099,6 +1105,7 @@ export default function registerCompactionExtension(
 	// Exact gateway compatibility is shared transport policy, independent of
 	// compaction enablement. No window identities or ingest headers are generated.
 	pi.on("before_provider_headers", async (event, ctx) => {
+		if (!isToolkitActiveForModel(ctx.model)) return;
 		if (refuseRetiredSession(ctx, true)) return;
 		const resolved = contextOperation(loadConfig, ctx);
 		requireContextPolicy(resolved, ctx);

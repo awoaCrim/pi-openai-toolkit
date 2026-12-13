@@ -307,6 +307,7 @@ export function createImageGenerationExecutor(
 						references,
 					});
 					const response = await deps.requestImage({
+						api: resolved.policy.imageGeneration.api,
 						runtime: runtimeResolution.runtime,
 						body,
 						signal: args.signal,

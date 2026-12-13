@@ -17,6 +17,8 @@ pi install npm:pi-openai-toolkit
 
 Configure your model and credentials in Pi, then start Pi normally. Without a Toolkit config file, eligible models use remote compaction by default. Search remains managed by Pi and other extensions; image generation is off.
 
+**Provider scope.** Toolkit acts only on Responses API models (`openai-responses`, `openai-codex-responses`, `azure-openai-responses`). For any other provider API it behaves as if it were not installed: no tools, payload changes, prompt sections, configuration aborts, or notifications. Compaction is the one exception: it still uses Pi's native method, including a configured `context.nativeFallback` model.
+
 Toolkit reads one global configuration file, even for a project-local installation:
 
 ```text
@@ -61,9 +63,9 @@ Same-model Remote V2 uses Pi's normal request encoder to preserve cacheable pref
 
 Use `/superfast` to request the `ultrafast` service tier on a compatible backend. Run it again to return to Standard, or run `/fast` to switch to Priority. `Super Fast ON` shows the requested tier, not confirmed acceleration or pricing.
 
-Fast is OFF by default. Run `/fast` in Pi's terminal or a UI-backed RPC client such as pi-web to turn it ON, then run it again to turn it OFF. Notifications confirm changes. Eligible routes show `Fast ON` or `Fast OFF`; other routes hide the indicator while retaining the session preference. Display placement is controlled by the client. Print/JSON and headless commands cannot toggle Fast. No Fast configuration is needed.
+Fast is OFF by default. Run `/fast` in Pi's terminal or a UI-backed RPC client such as pi-web to turn it ON, then run it again to turn it OFF. Notifications confirm changes. Eligible routes show `Fast ON` or `Fast OFF`; other routes hide the indicator while retaining the session preference. Display placement is controlled by the client. Print/JSON and headless commands cannot toggle Fast. No Fast configuration is required. To start eligible sessions in Fast (Priority), set `defaults.codexFast.defaultEnabled` to `true` in the [Toolkit v2 config](docs/configuration.md#codex-fast-default).
 
-Supports native Codex and recognizable GPT/Codex models on compatible Responses gateways. The selection is saved only in the current session: reload/resume retain it; new or forked sessions start OFF. ON requests Fast, while OFF requests Standard, overriding an existing service-tier preference on eligible conversation requests without changing reasoning effort or configuration files.
+Supports native Codex and recognizable GPT/Codex models on compatible Responses gateways. A manual selection is saved only in the current session: reload/resume retain it; new or forked sessions use the configured default. ON requests Fast, while OFF requests Standard, overriding an existing service-tier preference on eligible conversation requests without changing reasoning effort or configuration files.
 
 Fast may increase usage/cost. The indicator shows the requested mode, not confirmed backend acceleration; a gateway may reject, ignore, or downgrade it. Opaque gateway model aliases need an existing Codex gateway identity. See the [Fast contract](docs/internals.md#codex-fast-session-control) for scope and lifecycle details.
 
@@ -94,6 +96,7 @@ Image settings belong only under global `defaults.imageGeneration`. Replace `ima
   "defaults": {
     "imageGeneration": {
       "enabled": true,
+      "api": "images",
       "defaultModel": "image-model-id",
       "allowedModels": ["image-model-id"]
     }
@@ -101,9 +104,9 @@ Image settings belong only under global `defaults.imageGeneration`. Replace `ima
 }
 ```
 
-Eligible sessions expose `openai_generate_image` for generation, reference-image editing, and batches. The conversation model supplies routing and authentication; the image model is called through a separate Images API without replacing the conversation model. The built-in image default is `grok-imagine-image-2.0`, which your backend may not support. `defaultModel` must be included in `allowedModels`.
+Eligible sessions expose `openai_generate_image` for generation, reference-image editing, and batches. The conversation model supplies routing and authentication; the tool uses the selected image model without replacing the conversation model. The built-in image default is `grok-imagine-image-2.0`, which your backend may not support. `defaultModel` must be included in `allowedModels`.
 
-Requires an `openai-responses` or `openai-codex-responses` route and a working Images API. Responses must contain base64-encoded PNG, JPEG, or WebP output. `batchSize` accepts 1–10; each image is a separate request and may incur a separate charge. Partial failure preserves images already saved. Editing sends reference images to the provider, so make sure those images can be uploaded. See [image configuration](docs/configuration.md#images).
+Set `api` to `"images"` (default) for the standalone Images API, or `"responses"` for the built-in `image_generation` tool. Both require a supported provider route (`openai-responses` or `openai-codex-responses`) and backend support for the selected API and model. Responses must contain base64-encoded PNG, JPEG, or WebP output. `batchSize` accepts 1–10; each image is a separate request and may incur a separate charge. Partial failure preserves images already saved. Editing sends reference images to the provider, so make sure those images can be uploaded. See [image configuration](docs/configuration.md#images).
 
 ### Responses WebSocket transport
 

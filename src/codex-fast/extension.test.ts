@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { SessionManager, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_TOOLKIT_CONFIG } from "../types";
 import type { loadToolkitConfig } from "../config";
+import { v2Fixture } from "../config/test-helpers";
 import { resolveEffectiveModel } from "../runtime";
 import { registerCodexFastExtension, CODEX_FAST_STATUS_KEY } from "./extension";
 import { CODEX_FAST_ENTRY_TYPE } from "./state";
@@ -82,6 +83,31 @@ describe("Codex Fast extension", () => {
 			expect(h.statuses.get("other")).toBe("keep");
 		});
 	}
+
+	test("configured Priority applies without writing an entry; explicit OFF survives reload", async () => {
+		const loadConfig = () => v2Fixture({ defaults: { codexFast: { defaultEnabled: true } } });
+		const h = harness({ loadConfig });
+		await h.fire("session_start");
+		expect(h.statuses.get(CODEX_FAST_STATUS_KEY)).toBe("Fast ON");
+		expect(await h.wire()).toMatchObject({ service_tier: "priority" });
+		expect(h.ctx.sessionManager.getBranch()).toEqual([]);
+		await h.toggle();
+		const reloaded = harness({ sm: h.ctx.sessionManager, loadConfig });
+		await reloaded.fire("session_start");
+		expect(reloaded.statuses.get(CODEX_FAST_STATUS_KEY)).toBe("Fast OFF");
+		expect(await reloaded.wire()).toMatchObject({ service_tier: "default" });
+	});
+
+	test("invalid Fast default is OFF and valid defaults do not affect ineligible routes", async () => {
+		const bad = harness({ loadConfig: () => v2Fixture({ defaults: { codexFast: { defaultEnabled: "true" } } }) });
+		await bad.fire("session_start");
+		expect(await bad.wire()).toMatchObject({ service_tier: "default" });
+		const ineligible = harness({ model: model({ api: "openai-completions" }),
+			loadConfig: () => v2Fixture({ defaults: { codexFast: { defaultEnabled: true } } }) });
+		await ineligible.fire("session_start");
+		expect(ineligible.statuses.has(CODEX_FAST_STATUS_KEY)).toBe(false);
+		expect(await ineligible.wire()).toBeUndefined();
+	});
 
 	test("reload and a same-session remote window marker retain ON", async () => {
 		const h = harness();
@@ -190,7 +216,7 @@ describe("Codex Fast extension", () => {
 	});
 
 	for (const api of ["openai-codex-responses", "openai-responses"]) {
-		test("works without reading config on " + api, async () => {
+		test("works when no usable Fast configuration is available on " + api, async () => {
 			const h = harness({ model: model({ provider: "alias", api, baseUrl: "https://relay.invalid/v1" }) });
 			await h.fire("session_start");
 			await h.toggle();
@@ -208,7 +234,7 @@ describe("Codex Fast extension", () => {
 		await h.fire("session_start");
 		await h.toggle();
 		expect(await h.wire({ ...request(), model: "opaque" })).toMatchObject({ service_tier: "priority" });
-		expect(reads).toBe(3);
+		expect(reads).toBe(4);
 	});
 
 	test("virtual route uses the physical model, not the logical name", async () => {
