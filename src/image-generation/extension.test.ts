@@ -114,6 +114,20 @@ describe("image generation extension", () => {
 		expect(harness.getActiveTools()).toContain(IMAGE_GENERATION_TOOL_NAME);
 	});
 
+	test("deactivates the tool for an inactive provider API without reading configuration", () => {
+		const harness = createHarness(true);
+		let reads = 0;
+		registerImageGenerationExtension(
+			harness.pi as never,
+			(() => { reads += 1; return harness.loadConfig(); }) as never,
+			harness.executeImage as never,
+		);
+		harness.ctx.model = { provider: "other", api: "openai-completions", id: "chat" };
+		harness.handlers.get("session_start")![0]!({}, harness.ctx);
+		expect(harness.getActiveTools()).toEqual(["read"]);
+		expect(reads).toBe(0);
+	});
+
 	test("removes the tool when the feature is disabled", () => {
 		const harness = createHarness(false);
 		registerImageGenerationExtension(

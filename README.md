@@ -17,6 +17,8 @@ pi install npm:pi-openai-toolkit
 
 Configure your model and credentials in Pi, then start Pi normally. Without a Toolkit config file, eligible models use remote compaction by default. Search remains managed by Pi and other extensions; image generation is off.
 
+**Provider scope.** Toolkit acts only on Responses API models (`openai-responses`, `openai-codex-responses`, `azure-openai-responses`). For any other provider API it behaves as if it were not installed: no tools, payload changes, prompt sections, configuration aborts, or notifications. Compaction is the one exception: it still uses Pi's native method, including a configured `context.nativeFallback` model.
+
 Toolkit reads one global configuration file, even for a project-local installation:
 
 ```text

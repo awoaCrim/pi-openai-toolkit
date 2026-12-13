@@ -2,6 +2,7 @@ import { StringEnum, Type, type Static } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadToolkitConfig, resolveToolkitConfig } from "../config";
 import { notifyConfigIssues } from "../config/notifications";
+import { isToolkitActiveForModel } from "../toolkit-activity";
 import { registerPhysicalModelObserver } from "../runtime";
 import { executeImageGeneration } from "./service";
 import { isImageGenerationEnabledForModel } from "./eligibility";
@@ -169,6 +170,10 @@ export function registerImageGenerationExtension(
 	});
 
 	const synchronize = (ctx: Parameters<typeof executeImageGeneration>[0]["ctx"], model = ctx.model) => {
+		if (!isToolkitActiveForModel(model)) {
+			syncImageGenerationTool(pi, model, { enabled: false, models: [] });
+			return;
+		}
 		const resolved = resolveToolkitConfig(loadConfig(), model);
 		notifyConfigIssues(ctx, resolved);
 		const valid = !resolved.invalidFeatures.some((feature) => feature === "imageGeneration" || feature === "compatibility");

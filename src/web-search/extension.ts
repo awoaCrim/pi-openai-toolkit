@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-w
 import { registerHostedSearchHistory } from "./history-extension";
 import { assertConfigValid, loadToolkitConfig, resolveToolkitConfig, type ResolvedToolkitConfig } from "../config";
 import { notifyConfigIssues } from "../config/notifications";
+import { isToolkitActiveForModel } from "../toolkit-activity";
 import { registerPhysicalModelObserver, resolveResponsesEnvironment, type ResponsesEnvironmentResolution } from "../runtime";
 import {
 	requestAlphaSearch,
@@ -16,6 +17,7 @@ import {
 import { transformWebSearchPayload } from "./payload";
 import { appendWebSearchPrompt } from "./prompt";
 import {
+	getWebSearchModelKey,
 	LOCAL_WEB_SEARCH_TOOL_NAME,
 	resolveWebSearchRoute,
 	WEB_RUN_TOOL_NAME,
@@ -234,6 +236,9 @@ export async function executeStandaloneWebRun(args: {
 	if (args.isRegistered && !args.isRegistered()) {
 		throw new Error(`${WEB_RUN_TOOL_NAME} is not registered by the toolkit; standalone Web Search is unavailable.`);
 	}
+	if (!isToolkitActiveForModel(args.ctx.model)) {
+		throw new Error(`${WEB_RUN_TOOL_NAME} is unavailable because the Toolkit is inactive for this provider API.`);
+	}
 
 	const resolved = resolveToolkitConfig(loadConfig(), args.ctx.model);
 	notifyConfigIssues(args.ctx, resolved);
@@ -322,6 +327,11 @@ function verifyStandaloneRegistration(
 	} catch {
 		return "unavailable";
 	}
+}
+
+/** The default unmanaged state: the Toolkit owns no search tool and rewrites nothing. */
+function unmanagedResolution(model: WebSearchModel | undefined): WebSearchRouteResolution {
+	return { route: "none", source: "none", modelKey: getWebSearchModelKey(model), reason: "unconfigured" };
 }
 
 function syncWebSearchRoute(
@@ -434,7 +444,18 @@ export function registerWebSearchExtension(
 		return syncWebSearchRoute(pi, model, resolved.config.webSearch, states, standaloneReady());
 	}
 
+	/**
+	 * An inactive model is left in the default unmanaged state: release every toolkit claim
+	 * without reading configuration, notifying, or validating anything.
+	 */
+	function synchronizeInactive(model: WebSearchModel | undefined): WebSearchRouteResolution {
+		releaseOwnership(pi, LOCAL_WEB_SEARCH_TOOL_NAME, states.webSearch);
+		releaseOwnership(pi, WEB_RUN_TOOL_NAME, states.webRun);
+		return unmanagedResolution(model);
+	}
+
 	function synchronize(model: WebSearchModel | undefined, ctx?: ExtensionContext): WebSearchRouteResolution {
+		if (!isToolkitActiveForModel(model)) return synchronizeInactive(model);
 		return synchronizeResolved(model, readConfig(model, ctx));
 	}
 
@@ -447,6 +468,11 @@ export function registerWebSearchExtension(
 	});
 
 	pi.on("before_agent_start", (event, ctx) => {
+		if (!isToolkitActiveForModel(ctx.model)) {
+			synchronizeInactive(ctx.model);
+			delete event.systemPromptOptions.sections["pi_openai_toolkit_web_search"];
+			return;
+		}
 		const resolved = readConfig(ctx.model, ctx);
 		const { config } = resolved;
 		const resolution = synchronizeResolved(ctx.model, resolved);
@@ -469,6 +495,10 @@ export function registerWebSearchExtension(
 	});
 
 	pi.on("before_provider_request", (event, ctx) => {
+		if (!isToolkitActiveForModel(ctx.model)) {
+			synchronizeInactive(ctx.model);
+			return undefined;
+		}
 		const resolved = readConfig(ctx.model, ctx);
 		try { assertConfigValid(resolved, "webSearch", "compatibility"); }
 		catch (error) { abortAndThrow(ctx, error instanceof Error ? error.message : "Invalid Web Search configuration."); }
@@ -494,6 +524,7 @@ export function registerWebSearchExtension(
 		if (event.toolName !== LOCAL_WEB_SEARCH_TOOL_NAME && event.toolName !== WEB_RUN_TOOL_NAME) {
 			return undefined;
 		}
+		if (!isToolkitActiveForModel(ctx.model)) return undefined;
 		const resolved = readConfig(ctx.model, ctx);
 		const resolution = synchronizeResolved(ctx.model, resolved);
 		try { assertConfigValid(resolved, "webSearch", "compatibility"); }

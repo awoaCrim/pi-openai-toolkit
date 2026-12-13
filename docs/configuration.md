@@ -4,6 +4,8 @@ Toolkit reads only `~/.pi/agent/extensions/pi-openai-toolkit/config.json`. There
 
 This reference describes schema v2. Unversioned legacy configuration remains supported. Configuration schema v2 and Remote Compaction v2 are separate version numbers.
 
+**Provider scope.** Toolkit acts only on Responses API models (`openai-responses`, `openai-codex-responses`, `azure-openai-responses`) and on virtual models that resolve to one. For any other provider API it behaves as if it were not installed: no tools, payload changes, prompt sections, configuration aborts, or notifications, whatever this file selects. Compaction is the one exception: it still uses Pi's native method, including a configured `context.nativeFallback` model.
+
 ---
 
 ### Start with a small document
@@ -324,7 +326,7 @@ The preview maps recognized fields into a candidate, supplies leaf origins, list
 
 The preview cannot claim universal lossless conversion:
 
-- A legacy hosted allowlist ignores unsupported APIs and malformed payloads; explicit v2 hosted selection fails closed. Moving a list entry to an exact hosted route changes those failure paths.
+- A legacy hosted allowlist ignores unsupported APIs and malformed payloads; explicit v2 selection fails closed, but only for Responses API models. An unsupported provider API stays unmanaged instead of aborting the request. Moving a list entry to an exact hosted route changes those failure paths.
 - Disabled legacy features can retain dormant model lists/routes. A simplified v2 policy cannot preserve enable-later intent without review.
 - Gateway compatibility is now shared independently of context mode; review effects on compaction and image affinity.
 - Unknown fields, invalid normalization, or candidate validation failures require review. `remoteV2ContextSource: "legacy"` remains `inputSource: "legacy"`; preview does not upgrade checkpoint provenance or opt any model into standalone search.
