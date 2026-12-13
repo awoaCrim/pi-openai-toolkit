@@ -17,6 +17,8 @@ pi install npm:pi-openai-toolkit
 
 在 Pi 中配置好模型和凭据后，照常启动。没有 Toolkit 配置文件时，符合条件的模型默认使用远程压缩；搜索由 Pi 和其他扩展管理，生图默认关闭。
 
+**Provider 范围。** Toolkit 只对 Responses API 模型（`openai-responses`、`openai-codex-responses`、`azure-openai-responses`）生效。使用其他 provider API 时，它等同于未安装：不提供工具、不改写 payload、不注入提示、不因配置中止请求，也不发通知。唯一的例外是压缩：仍走 Pi 原生方法，并遵循已配置的 `context.nativeFallback` 模型。
+
 Toolkit 只读取一个全局配置文件，即使扩展安装在项目内也一样：
 
 ```text
