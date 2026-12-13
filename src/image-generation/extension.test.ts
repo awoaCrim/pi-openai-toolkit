@@ -155,7 +155,7 @@ describe("image generation extension", () => {
 			"integer",
 		]);
 		expect(parameters.properties.batchSize.description).toContain("independent image requests");
-		expect(tool.promptSnippet).toContain("independent Images API request");
+		expect(tool.promptSnippet).toContain("configured image generation API");
 		expect(tool.promptGuidelines.some((guideline: string) => guideline.includes("never invent paths"))).toBe(true);
 		expect(tool.promptGuidelines.some((guideline: string) => guideline.includes("never invent a destination"))).toBe(true);
 		expect(

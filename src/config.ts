@@ -218,6 +218,7 @@ function fromLegacy(loaded: LoadedToolkitConfig, model: WebSearchModel | undefin
 	};
 	policy.webSearch.route = route.route === "none" ? "unmanaged" : route.route;
 	policy.imageGeneration = {
+		...policy.imageGeneration,
 		enabled: config.imageGeneration.enabled,
 		defaultModel: config.imageGeneration.models[0],
 		allowedModels: [...config.imageGeneration.models],
@@ -235,6 +236,10 @@ function fromLegacy(loaded: LoadedToolkitConfig, model: WebSearchModel | undefin
 	const origins: Record<string, ConfigOrigin> = Object.create(null);
 	const raw = loaded.document?.raw;
 	for (const leaf of leafPaths(policy)) {
+		if (leaf === "imageGeneration.api") {
+			origins[leaf] = { kind: "builtin" };
+			continue;
+		}
 		if (leaf === "context.mode" && retiredMode) {
 			// A blocked old selection owns no supported effective-mode origin.
 			origins[leaf] = { kind: "builtin" };

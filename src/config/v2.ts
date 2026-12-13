@@ -63,6 +63,7 @@ import {
 	RETIRED_REMOTE_WINDOWS_ISSUE,
 	RETIRED_REMOTE_WINDOWS_MODE_ISSUE,
 	createPolicyDefaults,
+	IMAGE_GENERATION_APIS,
 	type ConfigFeature,
 	type ConfigIssue,
 	type ConfigOrigin,
@@ -118,7 +119,7 @@ const CONTEXT_KEYS = new Set(["mode", "remoteCompaction", "nativeFallback", "rem
 const REMOTE_COMPACTION_KEYS = new Set(["model", "inputSource", "allowContinuityBreak", "apis"]);
 const NATIVE_FALLBACK_KEYS = new Set(["enabled", "model", "thinkingLevel"]);
 const WEB_SEARCH_KEYS = new Set(["route"]);
-const IMAGE_GENERATION_KEYS = new Set(["enabled", "defaultModel", "allowedModels"]);
+const IMAGE_GENERATION_KEYS = new Set(["enabled", "api", "defaultModel", "allowedModels"]);
 const RESPONSES_WEBSOCKET_KEYS = new Set(["enabled"]);
 const COMPATIBILITY_KEYS = new Set(["transport"]);
 const DIAGNOSTICS_KEYS = new Set([
@@ -167,6 +168,7 @@ const POLICY_LEAVES: readonly { leaf: string; feature: ConfigFeature }[] = [
 	{ leaf: "context.nativeFallback.thinkingLevel", feature: "context" },
 	{ leaf: "webSearch.route", feature: "webSearch" },
 	{ leaf: "imageGeneration.enabled", feature: "imageGeneration" },
+	{ leaf: "imageGeneration.api", feature: "imageGeneration" },
 	{ leaf: "imageGeneration.defaultModel", feature: "imageGeneration" },
 	{ leaf: "imageGeneration.allowedModels", feature: "imageGeneration" },
 	{ leaf: "responsesWebSocket.enabled", feature: "responsesWebSocket" },
@@ -716,6 +718,14 @@ function applyImageGenerationSettings(
 	state: ResolutionState,
 ): void {
 	reportUnknownKeys(raw, IMAGE_GENERATION_KEYS, scope, state, "imageGeneration");
+	applyField(
+		raw,
+		{ key: "api", leaf: "imageGeneration.api", feature: "imageGeneration" },
+		scope,
+		state,
+		(value) => readEnum(IMAGE_GENERATION_APIS, value),
+		(value) => { state.policy.imageGeneration.api = value; },
+	);
 
 	applyField(
 		raw,

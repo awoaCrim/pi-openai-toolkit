@@ -146,6 +146,11 @@
         "enabled": {
           "type": "boolean"
         },
+        "api": {
+          "enum": ["images", "responses"],
+          "default": "images",
+          "description": "Use the standalone Images API or the Responses API image_generation tool."
+        },
         "defaultModel": {
           "type": "string",
           "minLength": 1,

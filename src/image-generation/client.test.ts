@@ -147,6 +147,48 @@ describe("image generation client", () => {
 		expect(requestBody).not.toHaveProperty("input");
 	});
 
+	test.each(["generate", "edit"] as const)("uses the Responses image tool for %s", async (action) => {
+		const reference = { path: "ref.png", mimeType: "image/png" as const, bytes: validPng() };
+		const base64 = reference.bytes.toString("base64");
+		const payloads: unknown[] = [];
+		const request = { ...body({ quality: "high", size: "1536x1024" }), action, references: action === "edit" ? [reference] : [] };
+		const connector = runtime({ requestModel: "wire-model" });
+		const result = await requestGeneratedImage({
+			api: "responses",
+			runtime: connector,
+			body: request,
+			fetchFn: async (url, init) => {
+				expect(url).toBe(connector.responsesUrl);
+				expect(init?.method).toBe("POST");
+				payloads.push(JSON.parse(String(init?.body)));
+				return Response.json({ id: "resp_1", output: [
+					{ type: "message" },
+					{ type: "image_generation_call", id: "ig_1", status: "completed", result: base64 },
+				] });
+			},
+		});
+		expect(result).toMatchObject({ ok: true, image: { responseId: "resp_1", imageCallId: "ig_1", mimeType: "image/png" } });
+		expect(payloads).toEqual([{
+			model: "wire-model",
+			input: action === "generate" ? "draw a cat" : [{ role: "user", content: [
+				{ type: "input_text", text: "draw a cat" },
+				{ type: "input_image", detail: "auto", image_url: "data:image/png;base64," + base64 },
+			] }],
+			tools: [{ type: "image_generation", model: request.model, action, size: request.size, quality: "high" }],
+			tool_choice: { type: "image_generation" },
+		}]);
+	});
+
+	test("does not retry or switch API when Responses returns only a message", async () => {
+		let calls = 0;
+		const result = await requestGeneratedImage({
+			api: "responses", runtime: runtime(), body: body(),
+			fetchFn: async () => { calls++; return Response.json({ output: [{ type: "message" }] }); },
+		});
+		expect(result).toMatchObject({ ok: false, reason: "no-image" });
+		expect(calls).toBe(1);
+	});
+
 	test("uses multipart for a standard-provider edit request", async () => {
 		const reference = { path: "ref.png", mimeType: "image/png" as const, bytes: validPng() };
 		const editBody = buildImageGenerationRequest({
