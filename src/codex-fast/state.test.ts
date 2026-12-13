@@ -13,6 +13,14 @@ describe("session-only Codex Fast state", () => {
 		expect(readCodexFastState([entry(false), entry(true)], "session")).toBe(true);
 		expect(readCodexFastState([entry(true), entry(false)], "session")).toBe(false);
 	});
+	test("only an unset owned preference uses the configured default", () => {
+		const enabled = () => true;
+		expect(readCodexFastState([], "session", enabled)).toBe(true);
+		expect(readCodexFastState([entry(false)], "fork", enabled)).toBe(true);
+		expect(readCodexFastState([entry(false)], "session", enabled)).toBe(false);
+		expect(readCodexFastState([entry("bad")], "session", enabled)).toBe(false);
+		expect(readCodexFastState([], undefined, enabled)).toBe(false);
+	});
 	test("foreign fork/copied entries and unrelated entry types cannot enable", () => {
 		expect(readCodexFastState([entry(true)], "fork")).toBe(false);
 		expect(readCodexFastState([entry(true), entry(false, "other")], "session")).toBe(true);

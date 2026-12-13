@@ -235,6 +235,10 @@ function fromLegacy(loaded: LoadedToolkitConfig, model: WebSearchModel | undefin
 	const origins: Record<string, ConfigOrigin> = Object.create(null);
 	const raw = loaded.document?.raw;
 	for (const leaf of leafPaths(policy)) {
+		if (leaf === "codexFast.defaultEnabled") {
+			origins[leaf] = { kind: "builtin" };
+			continue;
+		}
 		if (leaf === "context.mode" && retiredMode) {
 			// A blocked old selection owns no supported effective-mode origin.
 			origins[leaf] = { kind: "builtin" };

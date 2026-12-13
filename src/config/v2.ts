@@ -112,7 +112,7 @@ const DIAGNOSTIC_LEVELS = ["error", "warn", "info", "debug"] as const;
 const LEGACY_ROOT_KEYS = ["compaction", "webSearch", "imageGeneration", "autoMode"] as const;
 
 const ROOT_KEYS = new Set(["$schema", "schemaVersion", "defaults", "models", "diagnostics"]);
-const DEFAULTS_KEYS = new Set(["context", "webSearch", "imageGeneration", "responsesWebSocket", "autoMode"]);
+const DEFAULTS_KEYS = new Set(["context", "webSearch", "imageGeneration", "responsesWebSocket", "codexFast", "autoMode"]);
 const MODEL_OVERRIDE_KEYS = new Set(["context", "webSearch", "autoMode", "compatibility"]);
 const CONTEXT_KEYS = new Set(["mode", "remoteCompaction", "nativeFallback", "remoteWindows"]);
 const REMOTE_COMPACTION_KEYS = new Set(["model", "inputSource", "allowContinuityBreak", "apis"]);
@@ -148,6 +148,7 @@ const FEATURE_NAMES: ReadonlyMap<string, ConfigFeature> = new Map<string, Config
 	["webSearch", "webSearch"],
 	["imageGeneration", "imageGeneration"],
 	["responsesWebSocket", "responsesWebSocket"],
+	["codexFast", "codexFast"],
 	["compatibility", "compatibility"],
 	["diagnostics", "diagnostics"],
 ]);
@@ -170,6 +171,7 @@ const POLICY_LEAVES: readonly { leaf: string; feature: ConfigFeature }[] = [
 	{ leaf: "imageGeneration.defaultModel", feature: "imageGeneration" },
 	{ leaf: "imageGeneration.allowedModels", feature: "imageGeneration" },
 	{ leaf: "responsesWebSocket.enabled", feature: "responsesWebSocket" },
+	{ leaf: "codexFast.defaultEnabled", feature: "codexFast" },
 	{ leaf: "compatibility.transport", feature: "compatibility" },
 	{ leaf: "diagnostics.level", feature: "diagnostics" },
 	{ leaf: "diagnostics.notifyOnLoad", feature: "diagnostics" },
@@ -971,6 +973,18 @@ function applyDefaults(doc: Record<string, unknown>, state: ResolutionState): vo
 	applyWebSearchScope(raw, scope, state);
 	applyImageGenerationScope(raw, scope, state);
 	applyResponsesWebSocketScope(raw, scope, state);
+	const fast = openGroup(raw, "codexFast", scope, state, "codexFast");
+	if (fast) {
+		reportUnknownKeys(fast.raw, new Set(["defaultEnabled"]), fast.scope, state, "codexFast");
+		applyField(
+			fast.raw,
+			{ key: "defaultEnabled", leaf: "codexFast.defaultEnabled", feature: "codexFast" },
+			fast.scope,
+			state,
+			readBoolean,
+			(value) => { state.policy.codexFast.defaultEnabled = value; },
+		);
+	}
 	applyAutoModeScope(raw, scope, state);
 }
 

@@ -28,7 +28,10 @@ export function registerCodexFastExtension(
 	function restore(ctx: ExtensionContext): void {
 		currentSessionId = sessionId(ctx);
 		try {
-			enabled = readCodexFastState(ctx.sessionManager.getBranch(), currentSessionId);
+			enabled = readCodexFastState(ctx.sessionManager.getBranch(), currentSessionId, () => {
+				const resolved = resolveToolkitConfig(loadConfig(), ctx.model);
+				return !resolved.invalidFeatures.includes("codexFast") && resolved.policy.codexFast.defaultEnabled;
+			});
 		} catch {
 			enabled = false;
 		}
@@ -45,7 +48,7 @@ export function registerCodexFastExtension(
 			if (!effective.ok) return undefined;
 			if (isCodexFastModel(effective.model)) return effective.model;
 			// Only opaque aliases need the existing compatibility marker. Known
-			// Codex/GPT routes work without loading or adding Toolkit settings.
+			// Codex/GPT routes do not need an explicit gateway compatibility marker.
 			if (effective.model.api !== "openai-responses") return undefined;
 			const resolved = resolveToolkitConfig(loadConfig(), selected);
 			if (resolved.invalidFeatures.includes("compatibility")) return undefined;

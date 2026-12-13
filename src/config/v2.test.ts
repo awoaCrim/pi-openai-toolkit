@@ -116,6 +116,16 @@ describe("v2 policy resolution", () => {
 		expect(resolve({ schemaVersion: 2, defaults: { context: { nativeFallback: { model: "p/family/model" } } } }).policy.context.nativeFallback.model).toBe("p/family/model");
 	});
 
+	test("Codex Fast defaults to OFF and accepts only a boolean global default", () => {
+		expect(resolve({ schemaVersion: 2 }).policy.codexFast.defaultEnabled).toBe(false);
+		const enabled = resolve({ schemaVersion: 2, defaults: { codexFast: { defaultEnabled: true } } });
+		expect(enabled.policy.codexFast.defaultEnabled).toBe(true);
+		expect(enabled.origins["codexFast.defaultEnabled"]?.path).toBe("defaults.codexFast.defaultEnabled");
+		const invalid = resolve({ schemaVersion: 2, defaults: { codexFast: { defaultEnabled: "true" } } });
+		expect(invalid.policy.codexFast.defaultEnabled).toBe(false);
+		expect(invalid.invalidFeatures).toEqual(["codexFast"]);
+	});
+
 	test("validates image membership independently of list order", () => {
 		const result = resolve({ schemaVersion: 2, defaults: { imageGeneration: { defaultModel: "second", allowedModels: ["first", "second"], enabled: true } } });
 		expect(result.policy.imageGeneration.defaultModel).toBe("second");
