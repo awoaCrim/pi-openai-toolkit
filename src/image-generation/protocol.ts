@@ -509,6 +509,31 @@ export function extractProviderErrorMessage(value: unknown, fallback: string): s
 	return fallback;
 }
 
+export function parseResponsesImageGenerationResponse(value: unknown): ParsedImageResponseResult {
+	if (!isRecord(value)) {
+		return { ok: false, reason: "malformed-response", errorMessage: "Responses returned a non-object response." };
+	}
+	if (value.status === "failed" || value.status === "cancelled" || value.error) {
+		return {
+			ok: false,
+			reason: "request-rejected",
+			errorMessage: extractProviderErrorMessage(value, "Responses image generation failed or was cancelled."),
+		};
+	}
+	if (!Array.isArray(value.output)) {
+		return { ok: false, reason: "malformed-response", errorMessage: "Responses did not contain an output array." };
+	}
+	const images = value.output.filter((item): item is Record<string, unknown> =>
+		isRecord(item) && item.type === "image_generation_call" && item.status === "completed" &&
+		typeof item.result === "string" && !!item.result.trim(),
+	);
+	// Use the same size limits, MIME detection, and image validation as the standalone API.
+	return parseImagesApiResponse({
+		id: value.id,
+		data: images.map((item) => ({ id: item.id, b64_json: item.result, revised_prompt: item.revised_prompt })),
+	});
+}
+
 export function parseImagesApiResponse(value: unknown): ParsedImageResponseResult {
 	if (!isRecord(value)) {
 		return {

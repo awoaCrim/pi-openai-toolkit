@@ -6,6 +6,8 @@ import {
 } from "../types";
 
 export type ConfigFeature = "context" | "webSearch" | "imageGeneration" | "compatibility" | "responsesWebSocket" | "diagnostics";
+export const IMAGE_GENERATION_APIS = ["images", "responses"] as const;
+export type ImageGenerationApi = (typeof IMAGE_GENERATION_APIS)[number];
 export type SearchRoute = "unmanaged" | "local" | "hosted" | "standalone-alpha";
 export type DiagnosticsConfig = {
 	level: "error" | "warn" | "info" | "debug";
@@ -29,7 +31,7 @@ export type ContextPolicy = {
 export type EffectiveToolkitPolicy = {
 	context: ContextPolicy;
 	webSearch: { route: SearchRoute };
-	imageGeneration: { enabled: boolean; defaultModel: string; allowedModels: string[] };
+	imageGeneration: { api: ImageGenerationApi; enabled: boolean; defaultModel: string; allowedModels: string[] };
 	responsesWebSocket: { enabled: boolean };
 	compatibility: { transport: "standard" | "codex-gateway" };
 	diagnostics: DiagnosticsConfig;
@@ -97,6 +99,7 @@ export function createPolicyDefaults(): EffectiveToolkitPolicy {
 		},
 		webSearch: { route: "unmanaged" },
 		imageGeneration: {
+			api: "images",
 			enabled: false,
 			defaultModel: DEFAULT_IMAGE_GENERATION_MODEL,
 			allowedModels: [DEFAULT_IMAGE_GENERATION_MODEL],

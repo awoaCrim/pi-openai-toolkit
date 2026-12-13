@@ -94,6 +94,7 @@ OpenAI/Codex Responses 的服务端搜索调用和引用会作为分支内的扩
   "defaults": {
     "imageGeneration": {
       "enabled": true,
+      "api": "images",
       "defaultModel": "image-model-id",
       "allowedModels": ["image-model-id"]
     }
@@ -101,9 +102,9 @@ OpenAI/Codex Responses 的服务端搜索调用和引用会作为分支内的扩
 }
 ```
 
-启用后，符合条件的会话提供 `openai_generate_image`，支持生成、参考图编辑和批量生成。当前会话模型负责路由和认证，图片模型通过独立 Images API 调用，不会替换对话模型。默认图片模型为 `grok-imagine-image-2.0`，不代表你的后端一定支持它；`defaultModel` 必须包含在 `allowedModels` 中。
+启用后，符合条件的会话提供 `openai_generate_image`，支持生成、参考图编辑和批量生成。当前会话模型负责路由和认证，工具使用所选图片模型，不会替换对话模型。默认图片模型为 `grok-imagine-image-2.0`，不代表你的后端一定支持它；`defaultModel` 必须包含在 `allowedModels` 中。
 
-目前要求 `openai-responses` 或 `openai-codex-responses` 路由，以及可用的 Images API。返回结果须为 base64 编码的 PNG、JPEG 或 WebP。`batchSize` 为 1–10，每张图是一次独立请求，可能单独计费；部分失败会保留已保存的图片。编辑会向提供商发送参考图，请确认这些图片可以上传。详见[生图配置](docs/configuration.md#images)。
+`api: "images"`（默认）使用独立 Images API，`api: "responses"` 使用 Responses 内置 `image_generation` 工具。两者均要求 `openai-responses` 或 `openai-codex-responses` 路由，并且后端支持所选 API 和模型。返回结果须为 base64 编码的 PNG、JPEG 或 WebP。`batchSize` 为 1–10，每张图是一次独立请求，可能单独计费；部分失败会保留已保存的图片。编辑会向提供商发送参考图，请确认这些图片可以上传。详见[生图配置](docs/configuration.md#images)。
 
 ### Responses WebSocket 传输
 

@@ -1,8 +1,10 @@
+import type { ImageGenerationApi } from "../config/policy";
 import { buildResponsesRequestHeaders } from "../responses-headers";
 import { normalizeBaseUrl, type ResponsesRuntime } from "../runtime";
 import {
 	extractProviderErrorMessage,
 	parseImagesApiResponse,
+	parseResponsesImageGenerationResponse,
 	type ImageGenerationRequestBody,
 } from "./protocol";
 import type { PreparedReferenceImage } from "./types";
@@ -78,6 +80,28 @@ function jsonRequestBody(runtime: ResponsesRuntime, body: ImageGenerationRequest
 	return runtime.api === "openai-codex-responses"
 		? common
 		: { ...common, output_format: "png", response_format: "b64_json" };
+}
+
+function responsesRequestBody(runtime: ResponsesRuntime, body: ImageGenerationRequestBody): Record<string, unknown> {
+	const input = body.action === "edit" ? [{
+		role: "user",
+		content: [
+			{ type: "input_text", text: body.prompt },
+			...body.references.map((reference) => ({ type: "input_image", image_url: dataUrl(reference), detail: "auto" })),
+		],
+	}] : body.prompt;
+	return {
+		model: runtime.requestModel ?? runtime.model,
+		input,
+		tools: [{
+			type: "image_generation",
+			model: body.model,
+			action: body.action,
+			size: body.size,
+			quality: body.quality,
+		}],
+		tool_choice: { type: "image_generation" },
+	};
 }
 
 function multipartRequestBody(body: ImageGenerationRequestBody): FormData {
@@ -186,6 +210,7 @@ function defaultHttpMessage(status: number, reason = mapHttpFailure(status)): st
 }
 
 export async function requestGeneratedImage(args: {
+	api?: ImageGenerationApi;
 	runtime: ResponsesRuntime;
 	body: ImageGenerationRequestBody;
 	signal?: AbortSignal;
@@ -198,13 +223,17 @@ export async function requestGeneratedImage(args: {
 		? AbortSignal.any([args.signal, timeoutSignal])
 		: timeoutSignal;
 
-	const multipart = args.body.action === "edit" && args.runtime.api === "openai-responses";
+	const useResponses = args.api === "responses";
+	const multipart = !useResponses && args.body.action === "edit" && args.runtime.api === "openai-responses";
 	const transportBody: BodyInit = multipart
 		? multipartRequestBody(args.body)
-		: JSON.stringify(jsonRequestBody(args.runtime, args.body));
+		: JSON.stringify(useResponses
+			? responsesRequestBody(args.runtime, args.body)
+			: jsonRequestBody(args.runtime, args.body));
 	let response: Response;
 	try {
-		response = await fetchFn(buildImagesEndpoint(args.runtime, args.body.action), {
+		const endpoint = useResponses ? args.runtime.responsesUrl : buildImagesEndpoint(args.runtime, args.body.action);
+		response = await fetchFn(endpoint, {
 			method: "POST",
 			headers: buildRequestHeaders(args.runtime, multipart ? null : "application/json"),
 			body: transportBody,
@@ -291,7 +320,7 @@ export async function requestGeneratedImage(args: {
 		};
 	}
 
-	const parsed = parseImagesApiResponse(payload);
+	const parsed = useResponses ? parseResponsesImageGenerationResponse(payload) : parseImagesApiResponse(payload);
 	if (!parsed.ok) {
 		return {
 			ok: false,

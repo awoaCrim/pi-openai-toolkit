@@ -94,6 +94,7 @@ Image settings belong only under global `defaults.imageGeneration`. Replace `ima
   "defaults": {
     "imageGeneration": {
       "enabled": true,
+      "api": "images",
       "defaultModel": "image-model-id",
       "allowedModels": ["image-model-id"]
     }
@@ -101,9 +102,9 @@ Image settings belong only under global `defaults.imageGeneration`. Replace `ima
 }
 ```
 
-Eligible sessions expose `openai_generate_image` for generation, reference-image editing, and batches. The conversation model supplies routing and authentication; the image model is called through a separate Images API without replacing the conversation model. The built-in image default is `grok-imagine-image-2.0`, which your backend may not support. `defaultModel` must be included in `allowedModels`.
+Eligible sessions expose `openai_generate_image` for generation, reference-image editing, and batches. The conversation model supplies routing and authentication; the tool uses the selected image model without replacing the conversation model. The built-in image default is `grok-imagine-image-2.0`, which your backend may not support. `defaultModel` must be included in `allowedModels`.
 
-Requires an `openai-responses` or `openai-codex-responses` route and a working Images API. Responses must contain base64-encoded PNG, JPEG, or WebP output. `batchSize` accepts 1–10; each image is a separate request and may incur a separate charge. Partial failure preserves images already saved. Editing sends reference images to the provider, so make sure those images can be uploaded. See [image configuration](docs/configuration.md#images).
+Set `api` to `"images"` (default) for the standalone Images API, or `"responses"` for the built-in `image_generation` tool. Both require a supported provider route (`openai-responses` or `openai-codex-responses`) and backend support for the selected API and model. Responses must contain base64-encoded PNG, JPEG, or WebP output. `batchSize` accepts 1–10; each image is a separate request and may incur a separate charge. Partial failure preserves images already saved. Editing sends reference images to the provider, so make sure those images can be uploaded. See [image configuration](docs/configuration.md#images).
 
 ### Responses WebSocket transport
 

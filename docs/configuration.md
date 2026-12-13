@@ -230,7 +230,14 @@ Returned search calls and citations are stored as branch-scoped extension record
 
 Image settings are global-only under `defaults.imageGeneration`. `enabled` defaults to `false`. `defaultModel` defaults to `"grok-imagine-image-2.0"`; `allowedModels` defaults to `["grok-imagine-image-2.0"]`.
 
-These are bare output-model IDs, not active-session model keys. Each normalized ID must contain 1-256 characters. The allowed list must remain nonempty after normalization and contain the explicit default. A caller's one-call `model` must be a member; policy and membership are checked before auth, local-reference preparation/upload, and paid dispatch. The active session remains the routing/auth model, while the selected image model is sent in a separate Images API request. Generation uses `/images/generations`; edits use `/images/edits` (Codex uses the corresponding `/codex/images/...` paths). The wrapper never injects a Responses `image_generation` tool. Responses are accepted only when they contain one validated PNG, JPEG, or WebP `data[].b64_json` image; the canonical artifact uses the detected format extension. A literal `quality: "auto"` is omitted from the wire request for compatibility gateways that reject it. `batchSize` is a tool argument from 1-10; each item is an independent `n: 1` request, partial success preserves saved artifacts, and batch calls cannot use a single-file `outputPath`. Config does not grant permission to upload arbitrary local files or imply that a provider supports a particular image model.
+`api` selects the image endpoint globally. Omit it (including in legacy configurations) to keep `"images"`. An invalid v2 value blocks the image feature.
+
+| `api` | Request | Result |
+| --- | --- | --- |
+| `"images"` (default) | Standalone `/images/generations` or `/images/edits` (Codex: `/codex/images/...`); top-level `model` is the image model. | `data[].b64_json` |
+| `"responses"` | Separate request to the provider’s Responses endpoint. Top-level `model` is the active routing model; `tools[].model` is the selected image model. Approved editing references are sent as `input_image` content. | Completed `image_generation_call.result` |
+
+Image model IDs must be 1–256 characters after normalization. The nonempty allowlist must contain the default; a per-call `model` must also be on the list. Validation precedes auth, reference preparation and dispatch. Both APIs require backend support and must return one validated PNG, JPEG or WebP per request. The artifact extension is based on detected format. The Images route omits `quality: "auto"` for gateway compatibility. There is no automatic API fallback, which could repeat a paid operation. Each `batchSize` item (1–10) is dispatched separately; partial success preserves saved images, and batches cannot use a single-file `outputPath`. Configuration does not grant permission to upload local files.
 
 Image input limits are declared in Pi's model metadata, not in Toolkit policy. For example:
 

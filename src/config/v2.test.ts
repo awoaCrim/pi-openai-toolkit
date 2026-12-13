@@ -116,6 +116,15 @@ describe("v2 policy resolution", () => {
 		expect(resolve({ schemaVersion: 2, defaults: { context: { nativeFallback: { model: "p/family/model" } } } }).policy.context.nativeFallback.model).toBe("p/family/model");
 	});
 
+	test("selects the image API from global defaults and rejects invalid values", () => {
+		expect(resolve({ schemaVersion: 2 }).policy.imageGeneration.api).toBe("images");
+		const optIn = resolve({ schemaVersion: 2, defaults: { imageGeneration: { api: "responses" } } });
+		expect(optIn.policy.imageGeneration.api).toBe("responses");
+		expect(optIn.origins["imageGeneration.api"]?.kind).toBe("defaults");
+		const invalid = resolve({ schemaVersion: 2, defaults: { imageGeneration: { api: "typo" } } });
+		expect(invalid.invalidFeatures).toEqual(["imageGeneration"]);
+	});
+
 	test("validates image membership independently of list order", () => {
 		const result = resolve({ schemaVersion: 2, defaults: { imageGeneration: { defaultModel: "second", allowedModels: ["first", "second"], enabled: true } } });
 		expect(result.policy.imageGeneration.defaultModel).toBe("second");
