@@ -1,6 +1,11 @@
 import { afterEach, expect, mock, test } from "bun:test";
 import { createServer } from "node:http";
-import { executeRemoteV2Compaction, parseSseEvents, type RemoteV2CompactionItem } from "./remote-v2-client";
+import {
+	buildRemoteV2CompactionRequest,
+	executeRemoteV2Compaction,
+	parseSseEvents,
+	type RemoteV2CompactionItem,
+} from "./remote-v2-client";
 import type { NativeCompactionRequestBody } from "./serializer";
 import type { NativeCompactionRuntime } from "./runtime";
 
@@ -540,4 +545,48 @@ test("real loopback HTTP completes while the response remains open", async () =>
 		server.closeAllConnections();
 		await new Promise<void>((resolve) => server.close(() => resolve()));
 	}
+});
+
+test("buildRemoteV2CompactionRequest omits max_output_tokens while preserving cache-relevant fields", async () => {
+	const encoded = {
+		...request,
+		tools: [{ type: "function", name: "read" }],
+		reasoning: { effort: "max", summary: "auto" },
+		prompt_cache_key: "session-1",
+		service_tier: "priority",
+		max_output_tokens: 9977,
+	} as NativeCompactionRequestBody & { max_output_tokens: number };
+
+	const built = buildRemoteV2CompactionRequest(encoded);
+
+	expect("max_output_tokens" in built).toBe(false);
+	expect(encoded.max_output_tokens).toBe(9977);
+	expect(built).toMatchObject({
+		model: "gpt-5.6-luna",
+		tools: [{ type: "function", name: "read" }],
+		reasoning: { effort: "max", summary: "auto" },
+		prompt_cache_key: "session-1",
+		service_tier: "priority",
+		store: false,
+		stream: true,
+	});
+	expect(built.input.at(-1)).toEqual({ type: "compaction_trigger" });
+
+	let sentBody: Record<string, unknown> | undefined;
+	globalThis.fetch = mock(async (_url: string | URL | Request, init?: RequestInit) => {
+		sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+		return new Response(validTerminal, {
+			status: 200,
+			headers: { "content-type": "text/event-stream" },
+		});
+	}) as typeof fetch;
+
+	const result = await executeRemoteV2Compaction({ runtime, request: encoded });
+	expect(result.ok).toBe(true);
+	expect(sentBody).toBeDefined();
+	expect("max_output_tokens" in sentBody!).toBe(false);
+	expect(sentBody!.input).toEqual([
+		...request.input,
+		{ type: "compaction_trigger" },
+	]);
 });

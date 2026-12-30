@@ -73,6 +73,7 @@ try {
 			for (const key of ["tools", "instructions", "reasoning", "prompt_cache_key", "service_tier"]) {
 				assert.deepEqual(body[key], previous[key], `changed ${key}`);
 			}
+			assert.equal("max_output_tokens" in body, false, "remote compaction must omit max_output_tokens");
 			assert.equal(JSON.stringify(body.input).split("manual checkpoint guidance").length - 1, compact === 1 ? 1 : 0);
 		} else {
 			ordinary++;

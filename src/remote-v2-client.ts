@@ -143,13 +143,23 @@ export function stripConfigurationUpdateItems(input: readonly unknown[]): unknow
 	return input.filter((item) => !isRecord(item) || item["type"] !== "configuration_update");
 }
 
+/**
+ * Strip `max_output_tokens` on Remote Compaction V2 requests: Pi's ordinary
+ * Responses encoder clamps it down as context fills (below 20,000 near the
+ * default auto-compaction threshold), while Responses rejects
+ * `compaction_trigger` when `max_output_tokens` is specified below 20,000.
+ * Prompt-cache prefix matching does not depend on this field.
+ */
 export function buildRemoteV2CompactionRequest(
 	request: NativeCompactionRequestBody,
 ): RemoteV2CompactionRequestBody {
+	const { max_output_tokens: _maxOutputTokens, ...rest } = structuredClone(request) as NativeCompactionRequestBody & {
+		max_output_tokens?: unknown;
+	};
 	return {
-		...structuredClone(request),
+		...rest,
 		input: [
-			...(stripConfigurationUpdateItems(structuredClone(request.input)) as ResponsesInputItem[]),
+			...(stripConfigurationUpdateItems(rest.input) as ResponsesInputItem[]),
 			{ type: "compaction_trigger" },
 		],
 		store: false,
