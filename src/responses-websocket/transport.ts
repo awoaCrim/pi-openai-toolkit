@@ -598,21 +598,77 @@ function buildCachedRequestBody(entry: CachedSocketEntry, body: ResponsesPayload
 	};
 }
 
-function completedContinuation(entry: CachedSocketEntry | undefined, fullPayload: ResponsesPayload, event: Record<string, unknown>): boolean {
+// Some servers stream every output item but send an empty output array at
+// completion. previous_response_id already includes those items. Track them
+// per request, independently of the events forwarded to the SDK.
+type StreamedOutput = {
+	responseId?: string;
+	added: Map<number, ResponsesPayload>;
+	done: Map<number, ResponsesPayload>;
+	invalid?: boolean;
+};
+
+function observeOutput(stream: StreamedOutput, event: ResponsesPayload): void {
+	if (event.type === "response.created") {
+		const id = isRecord(event.response) ? event.response.id : undefined;
+		if (typeof id !== "string" || !id || stream.responseId || stream.added.size || stream.done.size) stream.invalid = true;
+		else stream.responseId = id;
+		return;
+	}
+	if (event.type !== "response.output_item.added" && event.type !== "response.output_item.done") return;
+	const { output_index: index, item } = event;
+	if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || !isRecord(item) ||
+		stream.done.has(index) || (event.type === "response.output_item.added" && stream.added.has(index))) {
+		stream.invalid = true;
+		return;
+	}
+	const items = event.type === "response.output_item.added" ? stream.added : stream.done;
+	items.set(index, item);
+}
+
+function continuationOutput(stream: StreamedOutput, response: ResponsesPayload): ResponsesPayload[] | undefined {
+	if (stream.invalid || (stream.responseId && stream.responseId !== response.id)) return;
+	const terminal = response.output;
+	if (terminal != null && !Array.isArray(terminal)) return;
+	// Prefer a populated terminal list. Never append streamed copies or slice
+	// against a partial prefix. Bound reconstruction by item count, not index.
+	const output = terminal?.length ? terminal : Array.from({ length: stream.done.size }, (_, i) => stream.done.get(i));
+	if (!output.length) return;
+	const ids = new Set<string>();
+	const callIds = new Set<string>();
+	for (const item of output) {
+		if (!isRecord(item) || typeof item.type !== "string" || !item.type || typeof item.id !== "string" || !item.id || ids.has(item.id)) return;
+		ids.add(item.id);
+		if (item.type === "function_call" || item.type === "custom_tool_call") {
+			if (typeof item.call_id !== "string" || !item.call_id || callIds.has(item.call_id)) return;
+			callIds.add(item.call_id);
+		}
+	}
+	for (const [index, start] of stream.added) {
+		const end = output[index];
+		if (!end || start.id !== end.id || start.type !== end.type ||
+			(start.call_id != null && start.call_id !== end.call_id)) return;
+	}
+	if (terminal?.length) {
+		for (const [index, item] of stream.done) if (!responseInputsEqual(output[index], item)) return;
+	}
+	return output;
+}
+
+function completedContinuation(entry: CachedSocketEntry | undefined, fullPayload: ResponsesPayload, event: ResponsesPayload, stream: StreamedOutput): boolean {
 	if (!entry || (event.type !== "response.completed" && event.type !== "response.done")) return false;
 	const response = isRecord(event.response) ? event.response : undefined;
 	const responseId = typeof response?.id === "string" ? response.id : undefined;
-	if (!responseId) {
+	if (!response || !responseId) {
 		entry.continuation = undefined;
 		return true;
 	}
-	const output = Array.isArray(response?.output)
-		? response.output.filter((item): item is Record<string, unknown> => isRecord(item) && item.type !== "function_call_output" && item.type !== "custom_tool_call_output")
-		: [];
+	const output = continuationOutput(stream, response);
+	if (!output || (response.status != null && response.status !== "completed")) return false;
 	entry.continuation = {
 		lastRequestBody: cloneJson(fullPayload),
 		lastResponseId: responseId,
-		lastResponseItems: cloneJson(output),
+		lastResponseItems: cloneJson(output.filter(item => item.type !== "function_call_output" && item.type !== "custom_tool_call_output")),
 	};
 	return true;
 }
@@ -622,7 +678,7 @@ async function createSseResponse(
 	signals: AbortSignal[],
 	idleTimeoutMs: number,
 	requestFrame: string,
-	onTerminal: (event: Record<string, unknown>) => boolean,
+	onTerminal: (event: ResponsesPayload, stream: StreamedOutput) => boolean,
 	onRelease: (keep: boolean) => void,
 	allowBootstrapFallback: boolean,
 	onSent: () => void,
@@ -637,6 +693,7 @@ async function createSseResponse(
 	let cancelBody: (reason?: unknown) => void = () => {};
 	const body = new ReadableStream<Uint8Array>({
 		start(controller) {
+			const output: StreamedOutput = { added: new Map(), done: new Map() };
 			let closed = false;
 			let committed = false;
 			let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -693,6 +750,7 @@ async function createSseResponse(
 					fail(transportError("stream closed before response.completed"));
 					return;
 				}
+				observeOutput(output, parsed);
 				const forwarded = normalized ?? parsed;
 				controller.enqueue(encoder.encode(`event: ${forwarded.type}\ndata: ${JSON.stringify(forwarded)}\n\n`));
 				committed = true;
@@ -701,7 +759,7 @@ async function createSseResponse(
 				if (TERMINAL_EVENTS.has(parsed.type)) {
 					closed = true;
 					cleanup();
-					const keep = onTerminal(parsed);
+					const keep = onTerminal(parsed, output);
 					onRelease(keep);
 					controller.close();
 				}
@@ -849,9 +907,9 @@ export function createResponsesWebSocketFetch(model: Model<Api>, options: Stream
 				signals,
 				options.timeoutMs ?? 0,
 				requestFrame,
-				(event) => {
+				(event, stream) => {
 					recordWireResponse(options.sessionId, diagnostic, event);
-					return completedContinuation(lease.entry, fullPayload, event);
+					return completedContinuation(lease.entry, fullPayload, event, stream);
 				},
 				release,
 				transportMode(options) === "auto",

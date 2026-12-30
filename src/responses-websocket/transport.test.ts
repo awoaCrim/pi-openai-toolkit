@@ -209,6 +209,111 @@ afterEach(() => {
 	globalThis.WebSocket = originalWebSocket;
 });
 
+describe("streamed response continuation", () => {
+	const reasoning = { type: "reasoning", id: "rs_1", summary: [], encrypted_content: "opaque" };
+	const call = { type: "function_call", id: "fc_1", call_id: "call_1", name: "read", arguments: '{"path":"a"}' };
+	const second = { ...call, id: "fc_2", call_id: "call_2" };
+	const results = [call, second].map(({ call_id }) => ({ type: "function_call_output", call_id, output: "ok" }));
+	const done = (output_index: number, item: Record<string, unknown>) => ({ type: "response.output_item.done", output_index, item });
+	const added = (output_index: number, item: Record<string, unknown>) => ({ type: "response.output_item.added", output_index, item });
+	const complete = (output: unknown, type = "response.completed") => ({
+		type, response: { id: "resp_1", status: "completed", output },
+	});
+
+	async function followUp(events: Record<string, unknown>[], input: unknown[]) {
+		const { instances } = installFakeWebSocket({ onSend: socket => emitEvents(socket, events) });
+		const fetch = directFetch({ transport: "websocket-cached", sessionId: randomUUID() });
+		const body = await (await fetch(responsesUrl, directRequest())).text();
+		const forwarded = body.split("\n").filter(line => line.startsWith("data: ")).map(line => JSON.parse(line.slice(6)));
+		expect(forwarded).toEqual(JSON.parse(JSON.stringify(events)));
+		await (await fetch(responsesUrl, directRequest({ ...directPayload, input }))).text();
+		const sent = instances.flatMap(socket => socket.sent);
+		expect(sent).toHaveLength(2);
+		return JSON.parse(sent[1]!);
+	}
+
+	for (const [label, output] of [["empty", []], ["missing", undefined], ["null", null]] as const) {
+		test(`only sends tool results when terminal output is ${label}`, async () => {
+			const sent = await followUp([
+				{ type: "response.created", response: { id: "resp_1" } },
+				added(0, reasoning), added(1, { ...call, arguments: "" }), added(2, second),
+				done(1, { ...call, status: "completed" }), done(0, reasoning), done(2, second),
+				complete(output),
+			], [...directPayload.input, reasoning, call, second, ...results]);
+			expect(sent.previous_response_id).toBe("resp_1");
+			expect(sent.input).toEqual(results);
+		});
+	}
+
+	test("response.done with streamed text sends only the next user message", async () => {
+		const message = { type: "message", id: "msg_1", role: "assistant", content: [{ type: "output_text", text: "hello" }] };
+		const next = { role: "user", content: "next" };
+		const sent = await followUp([done(0, message), complete([], "response.done")], [...directPayload.input, message, next]);
+		expect(sent.previous_response_id).toBe("resp_1");
+		expect(sent.input).toEqual([next]);
+	});
+
+	test("a changed streamed call still fails the exact prefix check", async () => {
+		const input = [...directPayload.input, { ...call, arguments: "{}" }, results[0]];
+		const sent = await followUp([done(0, call), complete([])], input);
+		expect(sent.previous_response_id).toBeUndefined();
+		expect(sent.input).toEqual(input);
+	});
+
+	test("consecutive responses reuse output index zero on the same socket", async () => {
+		const custom = { type: "custom_tool_call", id: "ctc_1", call_id: "call_3", name: "patch", input: "text" };
+		const result = { type: "custom_tool_call_output", call_id: "call_3", output: "ok" };
+		const { instances } = installFakeWebSocket({ onSend(socket) {
+			const n = socket.sent.length;
+			const item = n === 1 ? call : custom;
+			emitEvents(socket, [
+				{ type: "response.created", response: { id: `resp_${n}` } },
+				done(0, item),
+				{ type: "response.completed", response: { id: `resp_${n}`, output: [] } },
+			]);
+		} });
+		const fetch = directFetch({ transport: "websocket-cached", sessionId: randomUUID() });
+		const next = [...directPayload.input, call, results[0]];
+		for (const input of [directPayload.input, next, [...next, custom, result]]) {
+			await (await fetch(responsesUrl, directRequest({ ...directPayload, input }))).text();
+		}
+		expect(instances).toHaveLength(1);
+		const frames = instances[0]!.sent.map(frame => JSON.parse(frame));
+		expect(frames.map(frame => frame.previous_response_id)).toEqual([undefined, "resp_1", "resp_2"]);
+		expect(frames.map(frame => frame.input)).toEqual([directPayload.input, [results[0]], [result]]);
+	});
+
+	for (const conflicting of [{ ...second, id: call.id }, { ...second, call_id: call.call_id }]) {
+		test(`does not anchor duplicate identities (${conflicting.id}, ${conflicting.call_id})`, async () => {
+			const input = [...directPayload.input, call, conflicting, ...results];
+			const sent = await followUp([done(0, call), done(1, conflicting), complete([])], input);
+			expect(sent.previous_response_id).toBeUndefined();
+			expect(sent.input).toEqual(input);
+		});
+	}
+
+	const ambiguous = {
+		"missing output": [complete([])],
+		"malformed terminal output": [done(0, call), complete({})],
+		"huge sparse index": [done(Number.MAX_SAFE_INTEGER, call), complete([])],
+		"non-contiguous indices": [done(1, call), complete([])],
+		"duplicate index": [done(0, call), done(0, call), complete([])],
+		"unfinished item": [done(0, call), added(1, second), complete([])],
+		"changed item ID": [added(0, second), done(0, call), complete([])],
+		"mismatched response ID": [{ type: "response.created", response: { id: "other" } }, done(0, call), complete([])],
+		"partial terminal output": [done(0, call), done(1, second), complete([call])],
+		"conflicting terminal output": [done(0, second), complete([call])],
+	};
+	for (const [label, events] of Object.entries(ambiguous)) {
+		test(`falls back to full input on ${label}`, async () => {
+			const input = [...directPayload.input, call, second, ...results];
+			const sent = await followUp(events, input);
+			expect(sent.previous_response_id).toBeUndefined();
+			expect(sent.input).toEqual(input);
+		});
+	}
+});
+
 describe("response output budget continuation", () => {
 	for (const [before, after] of [[4096, 3072], [3072, 4096], [undefined, 2048], [2048, undefined], [null, 2048], [2048, null]]) {
 		test(`keeps continuation and sends the current limit (${before} -> ${after})`, async () => {
